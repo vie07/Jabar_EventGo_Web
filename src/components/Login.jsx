@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import '../styles/auth.css';
-import heroImg from '../assets/Jabar-EventGo-login.jpg'; 
+import heroImg from '../assets/Jabar-EventGo-login.jpg';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 function Login() {
   const [activeTab, setActiveTab] = useState('login'); // 'login' or 'register'
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [loading, setLoading] = useState(false);
 
   // State Form Login
   const [loginEmail, setLoginEmail] = useState('');
@@ -27,40 +30,54 @@ function Login() {
     });
   };
 
-  // Submit Handler: Login
-  const handleLoginSubmit = (e) => {
+  // Submit Handler: Login -> POST /auth/login
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
 
     if (loginPassword.length < 6) {
       setError('Password minimal 6 karakter!');
       return;
     }
 
-    const registeredUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-    const userMatch = registeredUsers.find(
-      (u) => u.email === loginEmail && u.password === loginPassword
-    );
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword
+        })
+      });
 
-    if (loginEmail === 'penyelenggara@jabar.go.id' && loginPassword === '123456') {
-      const user = { name: 'Disparbud Jabar', email: loginEmail, role: 'penyelenggara' };
-      localStorage.setItem('user', JSON.stringify(user));
-      window.location.href = '/kelola-event';
-    } else if (loginEmail === 'user@gmail.com' && loginPassword === '123456') {
-      const user = { name: 'Warga Jabar', email: loginEmail, role: 'peserta' };
-      localStorage.setItem('user', JSON.stringify(user));
-      window.location.href = '/';
-    } else if (userMatch) {
-      const user = { name: userMatch.namaLengkap, email: userMatch.email, role: userMatch.role };
-      localStorage.setItem('user', JSON.stringify(user));
-      window.location.href = userMatch.role === 'penyelenggara' ? '/kelola-event' : '/';
-    } else {
-      setError('Email atau password salah');
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(
+          Array.isArray(data.message)
+            ? data.message[0]
+            : data.message || 'Email atau password salah'
+        );
+        return;
+      }
+
+      const token = data.accessToken || data.access_token;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(data.user));
+
+      window.location.href =
+        data.user.role === 'penyelenggara' ? '/kelola-event' : '/';
+    } catch {
+      setError('Gagal terhubung ke server. Pastikan backend sedang berjalan.');
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Submit Handler: Registrasi
-  const handleRegisterSubmit = (e) => {
+  // Submit Handler: Registrasi -> POST /auth/register
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -80,31 +97,52 @@ function Login() {
       return;
     }
 
-    const users = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-    if (users.some((u) => u.email === regForm.email) || regForm.email === 'user@gmail.com') {
-      setError('Email sudah terdaftar!');
-      return;
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          namaLengkap: regForm.namaLengkap.trim(),
+          email: regForm.email.trim(),
+          password: regForm.password,
+          role: regForm.role
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(
+          Array.isArray(data.message)
+            ? data.message[0]
+            : data.message || 'Registrasi gagal!'
+        );
+        return;
+      }
+
+      setSuccess(
+        data.message || 'Registrasi berhasil! Silakan masuk ke akun Anda.'
+      );
+      setActiveTab('login');
+      setLoginEmail(regForm.email.trim());
+      setRegForm({
+        namaLengkap: '',
+        email: '',
+        role: 'peserta',
+        password: '',
+        konfirmasiPassword: ''
+      });
+    } catch {
+      setError('Gagal terhubung ke server. Pastikan backend sedang berjalan.');
+    } finally {
+      setLoading(false);
     }
-
-    users.push(regForm);
-    localStorage.setItem('registeredUsers', JSON.stringify(users));
-
-    setSuccess('Registrasi berhasil! Silakan masuk ke akun Anda.');
-    setActiveTab('login');
-    setLoginEmail(regForm.email);
-    setRegForm({
-      namaLengkap: '',
-      email: '',
-      role: 'peserta',
-      password: '',
-      konfirmasiPassword: ''
-    });
   };
 
   return (
     <div className="auth-page-container">
       <div className="auth-split-wrapper">
-        
         {/* Card Kiri: Banner Poster */}
         <div className="auth-card-banner">
           <img src={heroImg} alt="Jabar EventGo Gedung Sate" />
@@ -117,27 +155,39 @@ function Login() {
             <button
               type="button"
               className={`auth-nav-btn ${activeTab === 'login' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('login'); setError(''); setSuccess(''); }}
+              onClick={() => {
+                setActiveTab('login');
+                setError('');
+                setSuccess('');
+              }}
             >
               Login
             </button>
             <button
               type="button"
               className={`auth-nav-btn ${activeTab === 'register' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('register'); setError(''); setSuccess(''); }}
+              onClick={() => {
+                setActiveTab('register');
+                setError('');
+                setSuccess('');
+              }}
             >
               Registrasi
             </button>
           </div>
 
           {error && <div className="alert alert-danger py-2 mb-3">{error}</div>}
-          {success && <div className="alert alert-success py-2 mb-3">{success}</div>}
+          {success && (
+            <div className="alert alert-success py-2 mb-3">{success}</div>
+          )}
 
           {/* tab 1: form login */}
           {activeTab === 'login' ? (
             <div>
               <h2 className="auth-header-title">Masuk ke Akun Anda</h2>
-              <p className="auth-header-desc">Silakan masuk untuk mengakses tiket dan mengelola event.</p>
+              <p className="auth-header-desc">
+                Silakan masuk untuk mengakses tiket dan mengelola event.
+              </p>
 
               <form onSubmit={handleLoginSubmit}>
                 <div className="form-field-group">
@@ -165,20 +215,34 @@ function Login() {
                 </div>
 
                 <div className="text-end mb-3">
-                  <a href="#lupa-password" style={{ fontSize: '0.8rem', color: '#64748B', textDecoration: 'none' }}>
+                  <a
+                    href="#lupa-password"
+                    style={{
+                      fontSize: '0.8rem',
+                      color: '#64748B',
+                      textDecoration: 'none'
+                    }}
+                  >
                     Lupa password?
                   </a>
                 </div>
 
-                <button type="submit" className="btn-submit-action">
-                  Masuk
+                <button
+                  type="submit"
+                  className="btn-submit-action"
+                  disabled={loading}
+                >
+                  {loading ? 'Memproses...' : 'Masuk'}
                 </button>
 
                 <div className="switch-tab-prompt">
                   Belum punya akun?
                   <span
                     className="switch-tab-link"
-                    onClick={() => { setActiveTab('register'); setError(''); }}
+                    onClick={() => {
+                      setActiveTab('register');
+                      setError('');
+                    }}
                   >
                     Daftar gratis
                   </span>
@@ -189,7 +253,9 @@ function Login() {
             /* tab 2: form registrasi */
             <div>
               <h2 className="auth-header-title">Daftar Akun Baru</h2>
-              <p className="auth-header-desc">Bergabung untuk menemukan dan mengelola event Jawa Barat.</p>
+              <p className="auth-header-desc">
+                Bergabung untuk menemukan dan mengelola event Jawa Barat.
+              </p>
 
               <form onSubmit={handleRegisterSubmit}>
                 <div className="form-field-group">
@@ -259,15 +325,22 @@ function Login() {
                   </div>
                 </div>
 
-                <button type="submit" className="btn-submit-action">
-                  Daftar Sekarang
+                <button
+                  type="submit"
+                  className="btn-submit-action"
+                  disabled={loading}
+                >
+                  {loading ? 'Mendaftar...' : 'Daftar Sekarang'}
                 </button>
 
                 <div className="switch-tab-prompt">
                   Sudah punya akun?
                   <span
                     className="switch-tab-link"
-                    onClick={() => { setActiveTab('login'); setError(''); }}
+                    onClick={() => {
+                      setActiveTab('login');
+                      setError('');
+                    }}
                   >
                     Masuk di sini
                   </span>
@@ -280,7 +353,6 @@ function Login() {
             Dinas Komunikasi dan Informatika Provinsi Jawa Barat © 2027
           </div>
         </div>
-
       </div>
     </div>
   );
