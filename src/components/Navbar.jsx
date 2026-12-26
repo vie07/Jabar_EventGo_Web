@@ -10,8 +10,16 @@ function Navbar() {
 
   useEffect(() => {
     const checkUser = () => {
-      const savedUser = JSON.parse(localStorage.getItem('user'));
-      setUser(savedUser);
+      const token = localStorage.getItem('token');
+      let savedUser = null;
+
+      try {
+        savedUser = JSON.parse(localStorage.getItem('user') || 'null');
+      } catch {
+        savedUser = null;
+      }
+
+      setUser(token && savedUser ? savedUser : null);
     };
 
     checkUser();
@@ -21,6 +29,7 @@ function Navbar() {
 
   const handleLogout = () => {
     localStorage.removeItem('user');
+    localStorage.removeItem('token');
     setUser(null);
     navigate('/login');
   };
