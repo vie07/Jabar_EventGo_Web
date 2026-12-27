@@ -13,6 +13,8 @@ const daftarKota = [
   "Kabupaten Pangandaran",
 ];
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 function Beranda() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,7 +28,7 @@ function Beranda() {
   const muatEvent = () => {
     setLoading(true);
     setError("");
-    fetch("/data/events.json")
+    fetch(`${API_URL}/events`)
       .then((res) => {
         if (!res.ok) throw new Error("Gagal memuat data event");
         return res.json();
