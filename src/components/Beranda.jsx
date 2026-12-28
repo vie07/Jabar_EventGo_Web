@@ -57,14 +57,27 @@ function Beranda() {
       setPesanAi("Tulis dulu kalimat pencariannya");
       return;
     }
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setPesanAi("Login dulu untuk memakai pencarian AI");
+      return;
+    }
     setMencari(true);
     setPesanAi("");
     try {
       const res = await fetch(`${API_URL}/ai/cari-event`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ kalimat: kalimat }),
       });
+      if (res.status === 401) {
+        setPesanAi("Sesi login habis, silakan login lagi");
+        setMencari(false);
+        return;
+      }
       if (!res.ok) throw new Error("Gagal");
       const data = await res.json();
       if (data.luarJabar) {
