@@ -1,195 +1,161 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import '../styles/layout.css';
-import logoEventGo from '../assets/Logo2.png';
+import { useState, useEffect, useRef } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import logoEventGo from "../assets/Logo2.png";
+import "../styles/navbar.css";
+
+const menuPeserta = [
+  { ke: "/", teks: "Beranda" },
+  { ke: "/tiket-saya", teks: "Tiket Saya" },
+];
+const menuPenyelenggara = [
+  { ke: "/kelola-event", teks: "Kelola Event" },
+  { ke: "/peserta", teks: "Peserta & Check-in" },
+];
+
+function ambilUser() {
+  try {
+    const token = localStorage.getItem("token");
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    return token ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+// Halaman detail event tetap dihitung sebagai bagian dari Beranda
+function sedangAktif(ke, pathname) {
+  if (ke === "/") return pathname === "/" || pathname.startsWith("/event/");
+  return pathname === ke || pathname.startsWith(`${ke}/`);
+}
 
 function Navbar() {
-  const [user, setUser] = useState(null);
+  const [menuTerbuka, setMenuTerbuka] = useState(false);
+  const [akunTerbuka, setAkunTerbuka] = useState(false);
+  const akunRef = useRef(null);
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
 
+  // Dibaca ulang setiap render, termasuk saat pindah halaman
+  const user = ambilUser();
+
+  const tutupMenu = () => {
+    setMenuTerbuka(false);
+    setAkunTerbuka(false);
+  };
+
+  // Tutup menu akun saat klik di luar atau menekan Escape
   useEffect(() => {
-    const checkUser = () => {
-      const token = localStorage.getItem('token');
-      let savedUser = null;
-
-      try {
-        savedUser = JSON.parse(localStorage.getItem('user') || 'null');
-      } catch {
-        savedUser = null;
-      }
-
-      setUser(token && savedUser ? savedUser : null);
+    if (!akunTerbuka) return;
+    const klikLuar = (e) => {
+      if (!akunRef.current?.contains(e.target)) setAkunTerbuka(false);
     };
+    const tekanEscape = (e) => {
+      if (e.key === "Escape") setAkunTerbuka(false);
+    };
+    document.addEventListener("mousedown", klikLuar);
+    document.addEventListener("keydown", tekanEscape);
+    return () => {
+      document.removeEventListener("mousedown", klikLuar);
+      document.removeEventListener("keydown", tekanEscape);
+    };
+  }, [akunTerbuka]);
 
-    checkUser();
-    window.addEventListener('storage', checkUser);
-    return () => window.removeEventListener('storage', checkUser);
-  }, [location]);
-
-  const handleLogout = () => {
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    setUser(null);
-    navigate('/login');
+  const keluar = () => {
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    tutupMenu();
+    navigate("/login");
   };
 
-  const isPenyelenggara = user && user.role === 'penyelenggara';
-  const targetHome = isPenyelenggara ? '/kelola-event' : '/';
-
-  // Handler untuk refresh halaman penuh
-  const handleBrandClick = (e) => {
-    e.preventDefault();
-    // Jika sedang di halaman utama, langsung reload; jika di halaman lain, arahkan lalu reload
-    window.location.href = targetHome;
-  };
+  const penyelenggara = user?.role === "penyelenggara";
+  let menu = menuPeserta.slice(0, 1); // tamu hanya melihat Beranda
+  if (user) menu = penyelenggara ? menuPenyelenggara : menuPeserta;
 
   return (
-    <nav className="navbar navbar-expand-lg navbar-dark shadow-sm sticky-top" style={{ backgroundColor: '#1B3B6F' }}>
-      <div className="container py-1">
-        {/* Brand / Logo & Teks: Menggunakan <a> dan onClick agar me-refresh halaman */}
-        <a 
-          href={targetHome}
-          onClick={handleBrandClick}
-          className="navbar-brand fw-bold d-flex align-items-center gap-2" 
-          style={{ textDecoration: 'none', cursor: 'pointer' }}
+    <nav className="nav-utama" aria-label="Navigasi utama">
+      <div className="container nav-isi">
+        <Link
+          to={penyelenggara ? "/kelola-event" : "/"}
+          className="nav-merek"
+          onClick={tutupMenu}
         >
-          <img 
-            src={logoEventGo} 
-            alt="Logo Jabar EventGo" 
-            style={{ 
-              width: '38px',
-              height: '38px',
-              borderRadius: '50%',
-              backgroundColor: '#FFFFFF',
-              padding: '3px',
-              objectFit: 'contain'
-            }} 
-          />
-          <span style={{ fontSize: '1.25rem', letterSpacing: '-0.3px', color: '#FFFFFF' }}>
-            Jabar <span style={{ color: '#E5A93C' }}>EventGo</span>
+          <img src={logoEventGo} alt="" />
+          <span>
+            Jabar <span>EventGo</span>
           </span>
-        </a>
+        </Link>
 
-        {/* Toggle Mobile */}
         <button
-          className="navbar-toggler"
           type="button"
-          data-bs-toggle="collapse"
-          data-bs-target="#navbarContent"
-          aria-controls="navbarContent"
-          aria-expanded="false"
-          aria-label="Toggle navigation"
+          className="nav-buka"
+          aria-expanded={menuTerbuka}
+          aria-controls="menu-utama"
+          onClick={() => setMenuTerbuka(!menuTerbuka)}
         >
-          <span className="navbar-toggler-icon"></span>
+          {menuTerbuka ? "Tutup" : "Menu"}
         </button>
 
-        {/* Menu Navigasi Sesuai Role */}
-        <div className="collapse navbar-collapse" id="navbarContent">
-          <ul className="navbar-nav me-auto mb-2 mb-lg-0">
-            {isPenyelenggara ? (
-              <>
-                <li className="nav-item">
-                  <Link 
-                    className={`nav-link ${location.pathname === '/kelola-event' ? 'active text-warning fw-semibold' : ''}`} 
-                    to="/kelola-event"
+        <div
+          id="menu-utama"
+          className={`nav-menu ${menuTerbuka ? "terbuka" : ""}`}
+        >
+          <ul className="nav-tautan">
+            {menu.map(({ ke, teks }) => {
+              const aktif = sedangAktif(ke, pathname);
+              return (
+                <li key={ke}>
+                  <Link
+                    to={ke}
+                    className={aktif ? "aktif" : ""}
+                    onClick={tutupMenu}
+                    aria-current={aktif ? "page" : undefined}
                   >
-                    Kelola Event
+                    {teks}
                   </Link>
                 </li>
-                <li className="nav-item">
-                  <Link 
-                    className={`nav-link ${location.pathname === '/peserta' ? 'active text-warning fw-semibold' : ''}`} 
-                    to="/peserta"
-                  >
-                    Peserta & Check-in
-                  </Link>
-                </li>
-              </>
-            ) : (
-              <>
-                <li className="nav-item">
-                  <Link 
-                    className={`nav-link ${location.pathname === '/' ? 'active text-warning fw-semibold' : ''}`} 
-                    to="/"
-                  >
-                    Beranda
-                  </Link>
-                </li>
-                {user && (
-                  <li className="nav-item">
-                    <Link 
-                      className={`nav-link ${location.pathname === '/tiket-saya' ? 'active text-warning fw-semibold' : ''}`} 
-                      to="/tiket-saya"
-                    >
-                      Tiket Saya
-                    </Link>
-                  </li>
-                )}
-              </>
-            )}
+              );
+            })}
           </ul>
 
-          {/* Area Kanan: Tombol Login / Logout & Pintasan Profil */}
-          <div className="d-flex align-items-center gap-2 mt-2 mt-lg-0">
-            {user ? (
-              <>
-                <button
-                  onClick={handleLogout}
-                  className="btn btn-sm btn-outline-light px-3 py-1 rounded-pill"
-                  style={{ fontSize: '0.85rem' }}
-                >
-                  Logout
-                </button>
+          {!user && pathname !== "/login" && (
+            <Link to="/login" className="nav-login" onClick={tutupMenu}>
+              Masuk
+            </Link>
+          )}
 
-                <Link
-                  to="/profil"
-                  className="btn btn-sm d-flex align-items-center gap-2 px-3 py-1 rounded-pill text-decoration-none shadow-sm"
-                  style={{
-                    backgroundColor: location.pathname === '/profil' ? '#E5A93C' : '#0E8388',
-                    color: '#FFFFFF',
-                    fontWeight: 600,
-                    fontSize: '0.85rem',
-                    border: 'none',
-                    transition: 'all 0.2s ease'
-                  }}
-                  title="Lihat & Edit Profil"
-                >
-                  <svg width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>
-                    <path fillRule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1z"/>
-                  </svg>
-                  <span>Profil</span>
-                  <span className="badge bg-white text-dark rounded-pill ms-1" style={{ fontSize: '0.7rem' }}>
-                    {isPenyelenggara ? 'Penyelenggara' : 'Peserta'}
-                  </span>
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="btn btn-sm btn-outline-light px-3 py-1 rounded-pill"
-                  style={{ fontSize: '0.85rem' }}
-                >
-                  Login
-                </Link>
+          {user && (
+            <div className="nav-akun" ref={akunRef}>
+              <button
+                type="button"
+                className="nav-akun-tombol"
+                aria-expanded={akunTerbuka}
+                aria-controls="menu-akun"
+                onClick={() => setAkunTerbuka(!akunTerbuka)}
+              >
+                <span className="nav-inisial" aria-hidden="true">
+                  {(user.name || "U").charAt(0).toUpperCase()}
+                </span>
+                <span className="nav-nama">{user.name || "Akun"}</span>
+                <span aria-hidden="true">▾</span>
+              </button>
 
-                <Link
-                  to="/profil"
-                  className="btn btn-sm text-white px-3 py-1 rounded-pill d-flex align-items-center gap-1"
-                  style={{ backgroundColor: '#0E8388', fontSize: '0.85rem', fontWeight: 600 }}
-                  title="Profil Akun"
-                >
-                  <svg width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/>
-                    <path fillRule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1z"/>
-                  </svg>
-                  <span>Profil</span>
-                </Link>
-              </>
-            )}
-          </div>
+              {akunTerbuka && (
+                <div id="menu-akun" className="nav-akun-panel">
+                  <div className="nav-akun-info">
+                    <strong>{user.name}</strong>
+                    <span>{user.email}</span>
+                    <span>{penyelenggara ? "Penyelenggara" : "Peserta"}</span>
+                  </div>
+                  <Link to="/profil" onClick={tutupMenu}>
+                    Profil Saya
+                  </Link>
+                  <button type="button" onClick={keluar}>
+                    Keluar
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </nav>

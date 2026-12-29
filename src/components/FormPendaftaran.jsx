@@ -1,14 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import {
-  validasiPendaftaran,
-  ambilSemuaTiket,
-  simpanTiket,
-  hitungSisaKuota,
-  sudahTerdaftar,
-  eventSudahLewat,
-  buatKodeTiket,
-} from "../utils/tiket";
+import { validasiPendaftaran, eventSudahLewat } from "../utils/tiket";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function ambilUser() {
   try {
@@ -18,7 +12,7 @@ function ambilUser() {
   }
 }
 
-function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
+function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
   const user = ambilUser();
   const [form, setForm] = useState({
     nama: user.name || "",
@@ -28,10 +22,27 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     setuju: false,
   });
   const [errors, setErrors] = useState({});
-  const [pesan, setPesan] = useState(null); 
-  const [tiketBaru, setTiketBaru] = useState(null);
+  const [pesan, setPesan] = useState(null);
+  const [tiket, setTiket] = useState(null);
+  const [mengirim, setMengirim] = useState(false);
+
+  const bolehDaftar = Boolean(user.email) && user.role === "peserta";
+  const [memeriksa, setMemeriksa] = useState(bolehDaftar);
+
+  // Saat halaman dibuka: cek apakah akun ini sudah terdaftar
+  useEffect(() => {
+    if (!bolehDaftar) return;
+    fetch(`${API_URL}/events/${event.id}/pendaftaran`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    })
+      .then((res) => (res.ok ? res.json() : { tiket: null }))
+      .then((data) => setTiket(data.tiket))
+      .catch(() => {})
+      .finally(() => setMemeriksa(false));
+  }, [event.id, bolehDaftar]);
 
   const kuotaHabis = sisaKuota <= 0;
+  const sudahLewat = eventSudahLewat(event);
 
   const ubah = (e) => {
     const { name, value, type, checked } = e.target;
@@ -39,64 +50,63 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     setErrors((er) => ({ ...er, [name]: undefined }));
   };
 
-  const kirim = (e) => {
+  const kirim = async (e) => {
     e.preventDefault();
     setPesan(null);
-    const semuaTiket = ambilSemuaTiket();
 
-    // 1. Pengecekan kuota, duplikasi, dan tanggal event
-    if (hitungSisaKuota(event, semuaTiket) <= 0) {
-      setPesan({ tipe: "danger", teks: "Kuota event sudah penuh" });
-      return;
-    }
-    if (sudahTerdaftar(event.id, form.email, semuaTiket)) {
-      setPesan({ tipe: "warning", teks: "Kamu sudah terdaftar di event ini" });
-      return;
-    }
-    if (eventSudahLewat(event)) {
-      setPesan({
-        tipe: "danger",
-        teks: "Event sudah lewat, pendaftaran ditolak",
-      });
-      return;
-    }
-
-    // 2. Validasi form
+    // 1. Validasi form di browser
     const err = validasiPendaftaran(form);
     setErrors(err);
     if (Object.keys(err).length > 0) return;
 
-    // 3. Buat tiket
-    const tiket = {
-      kode: buatKodeTiket(event.id, semuaTiket),
-      eventId: event.id,
-      eventNama: event.nama,
-      tanggal: event.tanggal,
-      jamMulai: event.jamMulai,
-      jamSelesai: event.jamSelesai,
-      venue: event.venue,
-      kota: event.kota,
-      poster: event.poster,
-      nama: form.nama.trim(),
-      email: form.email.trim(),
-      noHp: form.noHp.trim(),
-      instansi: form.instansi.trim(),
-      statusCheckIn: false,
-      dibuatPada: new Date().toISOString(),
-    };
-    simpanTiket(tiket);
-    setTiketBaru(tiket);
-    setPesan({
-      tipe: "success",
-      teks: `Pendaftaran berhasil! Kode tiket kamu: ${tiket.kode}`,
-    });
-    onBerhasil();
+    // 2. Kirim ke backend. Kuota, pendaftaran ganda, dan tanggal dicek di sana
+    setMengirim(true);
+    try {
+      const res = await fetch(`${API_URL}/events/${event.id}/pendaftaran`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({
+          nama: form.nama,
+          email: form.email,
+          noHp: form.noHp,
+          instansi: form.instansi,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setTiket(data.tiket);
+        setPesan({ tipe: "success", teks: data.message });
+        onPerbaruiKuota();
+      } else if (res.status === 401) {
+        setPesan({
+          tipe: "warning",
+          teks: "Sesi login habis, silakan login lagi",
+        });
+      } else if (res.status >= 500) {
+        setPesan({ tipe: "danger", teks: "Server bermasalah, coba lagi nanti" });
+      } else {
+        // Pesan validasi dari backend berbentuk array
+        const teks = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message;
+        setPesan({ tipe: res.status === 409 ? "warning" : "danger", teks });
+        if (res.status === 409) onPerbaruiKuota();
+      }
+    } catch {
+      setPesan({
+        tipe: "danger",
+        teks: "Gagal terhubung ke server, coba lagi",
+      });
+    }
+    setMengirim(false);
   };
 
-  const selesai = Boolean(tiketBaru);
-
   // Tamu (belum login) hanya boleh melihat event, tidak boleh mendaftar
-  if (!user.email || user.role !== "peserta") {
+  if (!bolehDaftar) {
     return (
       <section className="form-daftar" aria-labelledby="judul-daftar">
         <h2 id="judul-daftar">Daftar Event</h2>
@@ -116,13 +126,68 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     );
   }
 
+  if (memeriksa) {
+    return (
+      <section className="form-daftar" aria-labelledby="judul-daftar">
+        <h2 id="judul-daftar">Daftar Event</h2>
+        <p role="status">Memeriksa pendaftaran...</p>
+      </section>
+    );
+  }
+
+  // Sudah terdaftar: tampilkan data pendaftaran, bukan form
+  if (tiket) {
+    return (
+      <section className="form-daftar" aria-labelledby="judul-daftar">
+        <h2 id="judul-daftar">Pendaftaran Kamu</h2>
+
+        <div className={`alert alert-${pesan?.tipe || "success"}`} role="status">
+          {pesan?.teks || "Kamu sudah terdaftar di event ini"}
+        </div>
+
+        <dl className="detail-info mb-3">
+          <div>
+            <dt>Kode tiket</dt>
+            <dd>
+              <strong>{tiket.kode}</strong>
+            </dd>
+          </div>
+          <div>
+            <dt>Nama</dt>
+            <dd>{tiket.nama}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>{tiket.email}</dd>
+          </div>
+          <div>
+            <dt>Nomor HP</dt>
+            <dd>{tiket.noHp}</dd>
+          </div>
+          {tiket.instansi && (
+            <div>
+              <dt>Instansi</dt>
+              <dd>{tiket.instansi}</dd>
+            </div>
+          )}
+        </dl>
+
+        <Link to="/tiket-saya" className="btn btn-primary w-100">
+          Lihat Tiket
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className="form-daftar" aria-labelledby="judul-daftar">
       <h2 id="judul-daftar">Daftar Event</h2>
 
-      {kuotaHabis && !selesai && (
+      {(sudahLewat || kuotaHabis) && !pesan && (
         <div className="alert alert-danger" role="alert">
-          Kuota event sudah penuh
+          {sudahLewat
+            ? "Event sudah lewat, pendaftaran ditutup"
+            : "Kuota event sudah penuh"}
         </div>
       )}
 
@@ -130,12 +195,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
         <div className={`alert alert-${pesan.tipe}`} role="alert">
           {pesan.teks}
         </div>
-      )}
-
-      {selesai && (
-        <Link to="/tiket-saya" className="btn btn-primary w-100 mb-3">
-          Lihat Tiket
-        </Link>
       )}
 
       <form onSubmit={kirim} noValidate>
@@ -154,7 +213,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
             aria-required="true"
             aria-invalid={Boolean(errors.nama)}
             aria-describedby={errors.nama ? "err-nama" : undefined}
-            disabled={selesai}
           />
           {errors.nama && (
             <div id="err-nama" className="invalid-feedback">
@@ -178,7 +236,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
             aria-required="true"
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "err-email" : undefined}
-            disabled={selesai}
           />
           {errors.email && (
             <div id="err-email" className="invalid-feedback">
@@ -204,7 +261,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
             aria-required="true"
             aria-invalid={Boolean(errors.noHp)}
             aria-describedby={errors.noHp ? "err-noHp" : "bantuan-noHp"}
-            disabled={selesai}
           />
           <div id="bantuan-noHp" className="form-text">
             Hanya angka, 10–13 digit, diawali 08.
@@ -228,7 +284,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
             value={form.instansi}
             onChange={ubah}
             autoComplete="organization"
-            disabled={selesai}
           />
         </div>
 
@@ -243,7 +298,6 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
             aria-required="true"
             aria-invalid={Boolean(errors.setuju)}
             aria-describedby={errors.setuju ? "err-setuju" : undefined}
-            disabled={selesai}
           />
           <label htmlFor="setuju" className="form-check-label">
             Saya menyetujui data saya digunakan untuk keperluan pendaftaran event
@@ -259,9 +313,9 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
         <button
           type="submit"
           className="btn btn-primary w-100"
-          disabled={kuotaHabis || selesai}
+          disabled={kuotaHabis || sudahLewat || mengirim}
         >
-          Daftar Sekarang
+          {mengirim ? "Mendaftar..." : "Daftar Sekarang"}
         </button>
       </form>
     </section>
