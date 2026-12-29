@@ -4,8 +4,9 @@ import Loading from "./Loading";
 import ErrorMessage from "./ErrorMessage";
 import EmptyState from "./EmptyState";
 import FormPendaftaran from "./FormPendaftaran";
-import { hitungSisaKuota } from "../utils/tiket";
 import "../styles/detail.css";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function formatTanggal(tanggal) {
   return new Date(`${tanggal}T00:00:00`).toLocaleDateString("id-ID", {
@@ -21,31 +22,42 @@ function DetailEvent() {
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [sisaKuota, setSisaKuota] = useState(0);
 
-  const muatEvent = () => {
+  // Ambil satu event dari backend. Hasil null berarti event tidak ditemukan
+  const ambilEvent = async () => {
+    const res = await fetch(`${API_URL}/events/${id}`);
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok) throw new Error("Gagal memuat detail event");
+    return res.json();
+  };
+
+  const muatEvent = async () => {
     setLoading(true);
     setError("");
-    fetch("/data/events.json")
-      .then((res) => {
-        if (!res.ok) throw new Error("Gagal memuat data event");
-        return res.json();
-      })
-      .then((data) => {
-        const ditemukan = data.find((e) => String(e.id) === String(id));
-        setEvent(ditemukan || null);
-        if (ditemukan) setSisaKuota(hitungSisaKuota(ditemukan));
-        setLoading(false);
-      })
-      .catch(() => {
-        setError("Gagal memuat detail event");
-        setLoading(false);
-      });
+    try {
+      setEvent(await ambilEvent());
+    } catch {
+      setEvent(null);
+      setError("Gagal memuat detail event");
+    }
+    setLoading(false);
+  };
+
+  // Perbarui sisa kuota tanpa menampilkan loading, supaya form tidak hilang
+  const perbaruiKuota = async () => {
+    try {
+      const terbaru = await ambilEvent();
+      if (terbaru) setEvent(terbaru);
+    } catch {
+      // Gagal memperbarui kuota tidak membatalkan pendaftaran
+    }
   };
 
   useEffect(() => {
     muatEvent();
   }, [id]);
+
+  const sisaKuota = event ? Math.max(event.kuota - event.terdaftar, 0) : 0;
 
   const petaUrl = event
     ? `https://www.google.com/maps?q=${encodeURIComponent(
@@ -65,7 +77,7 @@ function DetailEvent() {
         <EmptyState pesan="Event tidak ditemukan" />
       )}
 
-      {event && (
+      {!loading && event && (
         <div className="row g-4 mt-1">
           <article className="col-lg-7">
             <img
@@ -134,7 +146,7 @@ function DetailEvent() {
             <FormPendaftaran
               event={event}
               sisaKuota={sisaKuota}
-              onBerhasil={() => setSisaKuota(hitungSisaKuota(event))}
+              onPerbaruiKuota={perbaruiKuota}
             />
           </aside>
         </div>

@@ -1,14 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  validasiPendaftaran,
-  ambilSemuaTiket,
-  simpanTiket,
-  hitungSisaKuota,
-  sudahTerdaftar,
-  eventSudahLewat,
-  buatKodeTiket,
-} from "../utils/tiket";
+import { validasiPendaftaran, eventSudahLewat } from "../utils/tiket";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function ambilUser() {
   try {
@@ -18,7 +12,7 @@ function ambilUser() {
   }
 }
 
-function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
+function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
   const user = ambilUser();
   const [form, setForm] = useState({
     nama: user.name || "",
@@ -28,10 +22,12 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     setuju: false,
   });
   const [errors, setErrors] = useState({});
-  const [pesan, setPesan] = useState(null); 
+  const [pesan, setPesan] = useState(null);
   const [tiketBaru, setTiketBaru] = useState(null);
+  const [mengirim, setMengirim] = useState(false);
 
   const kuotaHabis = sisaKuota <= 0;
+  const sudahLewat = eventSudahLewat(event);
 
   const ubah = (e) => {
     const { name, value, type, checked } = e.target;
@@ -39,58 +35,62 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     setErrors((er) => ({ ...er, [name]: undefined }));
   };
 
-  const kirim = (e) => {
+  const kirim = async (e) => {
     e.preventDefault();
     setPesan(null);
-    const semuaTiket = ambilSemuaTiket();
 
-    // 1. Pengecekan kuota, duplikasi, dan tanggal event
-    if (hitungSisaKuota(event, semuaTiket) <= 0) {
-      setPesan({ tipe: "danger", teks: "Kuota event sudah penuh" });
-      return;
-    }
-    if (sudahTerdaftar(event.id, form.email, semuaTiket)) {
-      setPesan({ tipe: "warning", teks: "Kamu sudah terdaftar di event ini" });
-      return;
-    }
-    if (eventSudahLewat(event)) {
-      setPesan({
-        tipe: "danger",
-        teks: "Event sudah lewat, pendaftaran ditolak",
-      });
-      return;
-    }
-
-    // 2. Validasi form
+    // 1. Validasi form di browser
     const err = validasiPendaftaran(form);
     setErrors(err);
     if (Object.keys(err).length > 0) return;
 
-    // 3. Buat tiket
-    const tiket = {
-      kode: buatKodeTiket(event.id, semuaTiket),
-      eventId: event.id,
-      eventNama: event.nama,
-      tanggal: event.tanggal,
-      jamMulai: event.jamMulai,
-      jamSelesai: event.jamSelesai,
-      venue: event.venue,
-      kota: event.kota,
-      poster: event.poster,
-      nama: form.nama.trim(),
-      email: form.email.trim(),
-      noHp: form.noHp.trim(),
-      instansi: form.instansi.trim(),
-      statusCheckIn: false,
-      dibuatPada: new Date().toISOString(),
-    };
-    simpanTiket(tiket);
-    setTiketBaru(tiket);
-    setPesan({
-      tipe: "success",
-      teks: `Pendaftaran berhasil! Kode tiket kamu: ${tiket.kode}`,
-    });
-    onBerhasil();
+    // 2. Kirim ke backend. Kuota, pendaftaran ganda, dan tanggal dicek di sana
+    setMengirim(true);
+    try {
+      const res = await fetch(`${API_URL}/events/${event.id}/daftar`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({
+          nama: form.nama,
+          email: form.email,
+          noHp: form.noHp,
+          instansi: form.instansi,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setTiketBaru(data.tiket);
+        setPesan({
+          tipe: "success",
+          teks: `Pendaftaran berhasil! Kode tiket kamu: ${data.tiket.kode}`,
+        });
+        onPerbaruiKuota();
+      } else if (res.status === 401) {
+        setPesan({
+          tipe: "warning",
+          teks: "Sesi login habis, silakan login lagi",
+        });
+      } else if (res.status >= 500) {
+        setPesan({ tipe: "danger", teks: "Server bermasalah, coba lagi nanti" });
+      } else {
+        // Pesan validasi dari backend berbentuk array
+        const teks = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message;
+        setPesan({ tipe: res.status === 409 ? "warning" : "danger", teks });
+        if (res.status === 409) onPerbaruiKuota();
+      }
+    } catch {
+      setPesan({
+        tipe: "danger",
+        teks: "Gagal terhubung ke server, coba lagi",
+      });
+    }
+    setMengirim(false);
   };
 
   const selesai = Boolean(tiketBaru);
@@ -120,9 +120,11 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
     <section className="form-daftar" aria-labelledby="judul-daftar">
       <h2 id="judul-daftar">Daftar Event</h2>
 
-      {kuotaHabis && !selesai && (
+      {(sudahLewat || kuotaHabis) && !selesai && !pesan && (
         <div className="alert alert-danger" role="alert">
-          Kuota event sudah penuh
+          {sudahLewat
+            ? "Event sudah lewat, pendaftaran ditutup"
+            : "Kuota event sudah penuh"}
         </div>
       )}
 
@@ -259,9 +261,9 @@ function FormPendaftaran({ event, sisaKuota, onBerhasil }) {
         <button
           type="submit"
           className="btn btn-primary w-100"
-          disabled={kuotaHabis || selesai}
+          disabled={kuotaHabis || sudahLewat || selesai || mengirim}
         >
-          Daftar Sekarang
+          {mengirim ? "Mendaftar..." : "Daftar Sekarang"}
         </button>
       </form>
     </section>
