@@ -4,6 +4,7 @@ import Loading from "./Loading";
 import ErrorMessage from "./ErrorMessage";
 import EmptyState from "./EmptyState";
 import FormPendaftaran from "./FormPendaftaran";
+import TanyaAi from "./TanyaAi";
 import "../styles/detail.css";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -129,6 +130,8 @@ function DetailEvent() {
                 </dd>
               </div>
             </dl>
+
+            <TanyaAi key={event.id} eventId={event.id} />
 
             <h2 className="detail-subjudul">Lokasi</h2>
             <div className="detail-peta">
