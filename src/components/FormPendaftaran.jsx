@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { validasiPendaftaran, eventSudahLewat } from "../utils/tiket";
 
@@ -23,8 +23,23 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
   });
   const [errors, setErrors] = useState({});
   const [pesan, setPesan] = useState(null);
-  const [tiketBaru, setTiketBaru] = useState(null);
+  const [tiket, setTiket] = useState(null);
   const [mengirim, setMengirim] = useState(false);
+
+  const bolehDaftar = Boolean(user.email) && user.role === "peserta";
+  const [memeriksa, setMemeriksa] = useState(bolehDaftar);
+
+  // Saat halaman dibuka: cek apakah akun ini sudah terdaftar
+  useEffect(() => {
+    if (!bolehDaftar) return;
+    fetch(`${API_URL}/events/${event.id}/pendaftaran`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    })
+      .then((res) => (res.ok ? res.json() : { tiket: null }))
+      .then((data) => setTiket(data.tiket))
+      .catch(() => {})
+      .finally(() => setMemeriksa(false));
+  }, [event.id, bolehDaftar]);
 
   const kuotaHabis = sisaKuota <= 0;
   const sudahLewat = eventSudahLewat(event);
@@ -47,7 +62,7 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
     // 2. Kirim ke backend. Kuota, pendaftaran ganda, dan tanggal dicek di sana
     setMengirim(true);
     try {
-      const res = await fetch(`${API_URL}/events/${event.id}/daftar`, {
+      const res = await fetch(`${API_URL}/events/${event.id}/pendaftaran`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -63,11 +78,8 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
       const data = await res.json();
 
       if (res.ok) {
-        setTiketBaru(data.tiket);
-        setPesan({
-          tipe: "success",
-          teks: `Pendaftaran berhasil! Kode tiket kamu: ${data.tiket.kode}`,
-        });
+        setTiket(data.tiket);
+        setPesan({ tipe: "success", teks: data.message });
         onPerbaruiKuota();
       } else if (res.status === 401) {
         setPesan({
@@ -93,10 +105,8 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
     setMengirim(false);
   };
 
-  const selesai = Boolean(tiketBaru);
-
   // Tamu (belum login) hanya boleh melihat event, tidak boleh mendaftar
-  if (!user.email || user.role !== "peserta") {
+  if (!bolehDaftar) {
     return (
       <section className="form-daftar" aria-labelledby="judul-daftar">
         <h2 id="judul-daftar">Daftar Event</h2>
@@ -116,11 +126,64 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
     );
   }
 
+  if (memeriksa) {
+    return (
+      <section className="form-daftar" aria-labelledby="judul-daftar">
+        <h2 id="judul-daftar">Daftar Event</h2>
+        <p role="status">Memeriksa pendaftaran...</p>
+      </section>
+    );
+  }
+
+  // Sudah terdaftar: tampilkan data pendaftaran, bukan form
+  if (tiket) {
+    return (
+      <section className="form-daftar" aria-labelledby="judul-daftar">
+        <h2 id="judul-daftar">Pendaftaran Kamu</h2>
+
+        <div className={`alert alert-${pesan?.tipe || "success"}`} role="status">
+          {pesan?.teks || "Kamu sudah terdaftar di event ini"}
+        </div>
+
+        <dl className="detail-info mb-3">
+          <div>
+            <dt>Kode tiket</dt>
+            <dd>
+              <strong>{tiket.kode}</strong>
+            </dd>
+          </div>
+          <div>
+            <dt>Nama</dt>
+            <dd>{tiket.nama}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>{tiket.email}</dd>
+          </div>
+          <div>
+            <dt>Nomor HP</dt>
+            <dd>{tiket.noHp}</dd>
+          </div>
+          {tiket.instansi && (
+            <div>
+              <dt>Instansi</dt>
+              <dd>{tiket.instansi}</dd>
+            </div>
+          )}
+        </dl>
+
+        <Link to="/tiket-saya" className="btn btn-primary w-100">
+          Lihat Tiket
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className="form-daftar" aria-labelledby="judul-daftar">
       <h2 id="judul-daftar">Daftar Event</h2>
 
-      {(sudahLewat || kuotaHabis) && !selesai && !pesan && (
+      {(sudahLewat || kuotaHabis) && !pesan && (
         <div className="alert alert-danger" role="alert">
           {sudahLewat
             ? "Event sudah lewat, pendaftaran ditutup"
@@ -132,12 +195,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
         <div className={`alert alert-${pesan.tipe}`} role="alert">
           {pesan.teks}
         </div>
-      )}
-
-      {selesai && (
-        <Link to="/tiket-saya" className="btn btn-primary w-100 mb-3">
-          Lihat Tiket
-        </Link>
       )}
 
       <form onSubmit={kirim} noValidate>
@@ -156,7 +213,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
             aria-required="true"
             aria-invalid={Boolean(errors.nama)}
             aria-describedby={errors.nama ? "err-nama" : undefined}
-            disabled={selesai}
           />
           {errors.nama && (
             <div id="err-nama" className="invalid-feedback">
@@ -180,7 +236,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
             aria-required="true"
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "err-email" : undefined}
-            disabled={selesai}
           />
           {errors.email && (
             <div id="err-email" className="invalid-feedback">
@@ -206,7 +261,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
             aria-required="true"
             aria-invalid={Boolean(errors.noHp)}
             aria-describedby={errors.noHp ? "err-noHp" : "bantuan-noHp"}
-            disabled={selesai}
           />
           <div id="bantuan-noHp" className="form-text">
             Hanya angka, 10–13 digit, diawali 08.
@@ -230,7 +284,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
             value={form.instansi}
             onChange={ubah}
             autoComplete="organization"
-            disabled={selesai}
           />
         </div>
 
@@ -245,7 +298,6 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
             aria-required="true"
             aria-invalid={Boolean(errors.setuju)}
             aria-describedby={errors.setuju ? "err-setuju" : undefined}
-            disabled={selesai}
           />
           <label htmlFor="setuju" className="form-check-label">
             Saya menyetujui data saya digunakan untuk keperluan pendaftaran event
@@ -261,7 +313,7 @@ function FormPendaftaran({ event, sisaKuota, onPerbaruiKuota }) {
         <button
           type="submit"
           className="btn btn-primary w-100"
-          disabled={kuotaHabis || sudahLewat || selesai || mengirim}
+          disabled={kuotaHabis || sudahLewat || mengirim}
         >
           {mengirim ? "Mendaftar..." : "Daftar Sekarang"}
         </button>

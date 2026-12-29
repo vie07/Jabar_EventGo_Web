@@ -26,7 +26,7 @@ function TanyaAi({ eventId }) {
     setHasil(null);
     setMenunggu(true);
     try {
-      const res = await fetch(`${API_URL}/events/${eventId}/tanya`, {
+      const res = await fetch(`${API_URL}/events/${eventId}/pertanyaan`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
