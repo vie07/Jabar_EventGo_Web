@@ -39,6 +39,19 @@ function TiketSaya() {
     muatTiket();
   }, []);
 
+  async function ubahTiket(kode, isian) {
+    try {
+      const data = await apiTiket(`/${kode}`, "PATCH", isian);
+      setTiketSaya((lama) =>
+        lama.map((t) => (t.kode === kode ? { ...t, ...isian } : t))
+      );
+      setTerpilih(null);
+      alert(data.message);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+
   async function batalkanTiket(kode) {
     if (!window.confirm("Apakah kamu yakin ingin membatalkan tiket ini?")) return;
     try {
@@ -112,6 +125,7 @@ function TiketSaya() {
           tiket={terpilih}
           onTutup={() => setTerpilih(null)}
           onBatalkan={batalkanTiket}
+          onUbah={ubahTiket}
         />
       )}
     </main>

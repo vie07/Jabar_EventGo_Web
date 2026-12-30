@@ -7,10 +7,14 @@
 
 export const KUNCI_TIKET = "tickets";
 
-export async function apiTiket(path = "", method = "GET") {
+export async function apiTiket(path = "", method = "GET", body) {
   const res = await fetch(`${import.meta.env.VITE_API_URL}/tiket${path}`, {
     method,
-    headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    headers: {
+      Authorization: `Bearer ${localStorage.getItem("token")}`,
+      "Content-Type": "application/json",
+    },
+    body: body && JSON.stringify(body),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.message || "Terjadi kesalahan");

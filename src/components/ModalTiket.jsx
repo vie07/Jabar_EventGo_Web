@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { formatTanggal } from "../utils/format";
+import FormUbahTiket from "./FormUbahTiket";
 
-function ModalTiket({ tiket, onTutup, onBatalkan }) {
+function ModalTiket({ tiket, onTutup, onBatalkan, onUbah }) {
   const tombolTutup = useRef(null);
 
   useEffect(() => {
@@ -89,6 +90,12 @@ function ModalTiket({ tiket, onTutup, onBatalkan }) {
 
               {/* Informasi Tiket */}
               <dl className="tiket-detail text-start mt-4">
+                <dt>Nomor HP</dt>
+                <dd>{tiket.noHp}</dd>
+
+                <dt>Instansi / komunitas</dt>
+                <dd>{tiket.instansi || "-"}</dd>
+
                 <dt>Tanggal</dt>
                 <dd>{formatTanggal(tiket.tanggal)}</dd>
 
@@ -108,6 +115,9 @@ function ModalTiket({ tiket, onTutup, onBatalkan }) {
                 <dt>Email</dt>
                 <dd>{tiket.email}</dd>
               </dl>
+              {!tiket.statusCheckIn && (
+                <FormUbahTiket tiket={tiket} onSimpan={onUbah} />
+              )}
             </div>
 
             {/* Footer Modal */}
