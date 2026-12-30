@@ -77,11 +77,10 @@ function ModalTiket({ tiket, onTutup, onBatalkan }) {
 
               {/* Status Tiket */}
               <span
-                className={`badge ${
-                  tiket.statusCheckIn
-                    ? "text-bg-success"
-                    : "text-bg-primary"
-                }`}
+                className={`badge ${tiket.statusCheckIn
+                  ? "text-bg-success"
+                  : "text-bg-primary"
+                  }`}
               >
                 {tiket.statusCheckIn
                   ? "Sudah check-in"
