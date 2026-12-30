@@ -13,6 +13,8 @@ const daftarKota = [
   "Kabupaten Pangandaran",
 ];
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 function Beranda() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,10 +25,14 @@ function Beranda() {
   const [kota, setKota] = useState("");
   const [tanggal, setTanggal] = useState("");
 
+  const [kalimat, setKalimat] = useState("");
+  const [mencari, setMencari] = useState(false);
+  const [pesanAi, setPesanAi] = useState("");
+
   const muatEvent = () => {
     setLoading(true);
     setError("");
-    fetch("/data/events.json")
+    fetch(`${API_URL}/events`)
       .then((res) => {
         if (!res.ok) throw new Error("Gagal memuat data event");
         return res.json();
@@ -45,6 +51,56 @@ function Beranda() {
     muatEvent();
   }, []);
 
+  const cariDenganAi = async (e) => {
+    e.preventDefault();
+    if (kalimat.trim() === "") {
+      setPesanAi("Tulis dulu kalimat pencariannya");
+      return;
+    }
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setPesanAi("Login dulu untuk memakai pencarian AI");
+      return;
+    }
+    setMencari(true);
+    setPesanAi("");
+    try {
+      const res = await fetch(`${API_URL}/ai/cari-event`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ kalimat: kalimat }),
+      });
+      if (res.status === 401) {
+        setPesanAi("Sesi login habis, silakan login lagi");
+        setMencari(false);
+        return;
+      }
+      if (!res.ok) throw new Error("Gagal");
+      const data = await res.json();
+      if (data.luarJabar) {
+        setPesanAi("Jabar EventGo hanya menyediakan event di Jawa Barat");
+        setMencari(false);
+        return;
+      }
+      setCari("");
+      setTanggal("");
+      setKategori(data.kategori);
+      setKota(data.kota);
+      const pilihan = [data.kategori, data.kota].filter((p) => p !== "");
+      setPesanAi(
+        pilihan.length > 0
+          ? `AI memilih: ${pilihan.join(" · ")}`
+          : "Kategori dan kota tidak dikenali, semua event ditampilkan",
+      );
+    } catch {
+      setPesanAi("Pencarian AI gagal, gunakan filter manual");
+    }
+    setMencari(false);
+  };
+
   const hasil = events.filter((event) => {
     const cocokNama = event.nama.toLowerCase().includes(cari.toLowerCase());
     const cocokKategori = kategori === "" || event.kategori === kategori;
@@ -56,6 +112,22 @@ function Beranda() {
   return (
     <main className="container py-4">
       <h1>Temukan Event di Jawa Barat</h1>
+
+      <form className="input-group mb-2" onSubmit={cariDenganAi}>
+        <input
+          type="text"
+          className="form-control"
+          placeholder="Contoh: konser musik di Bandung"
+          aria-label="Cari event pakai kalimat"
+          maxLength="200"
+          value={kalimat}
+          onChange={(e) => setKalimat(e.target.value)}
+        />
+        <button type="submit" className="btn btn-primary" disabled={mencari}>
+          {mencari ? "Mencari..." : "Cari dengan AI"}
+        </button>
+      </form>
+      {pesanAi && <p className="text-muted">{pesanAi}</p>}
 
       <div className="filter">
         <input

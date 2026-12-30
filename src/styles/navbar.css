@@ -1,0 +1,236 @@
+/* ===== Navbar ===== */
+.nav-utama {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  background-color: var(--jabar-navy);
+  box-shadow: 0 2px 8px rgba(17, 37, 71, 0.2);
+}
+
+.nav-isi {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-height: 68px;
+}
+
+.nav-merek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--pure-white);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.nav-merek img {
+  width: 40px;
+  height: 40px;
+  padding: 3px;
+  border-radius: 50%;
+  background-color: var(--pure-white);
+  object-fit: contain;
+}
+
+.nav-merek span span {
+  color: var(--gold);
+}
+
+.nav-menu {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nav-tautan {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-tautan a {
+  display: block;
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+  color: #d5deeb;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.nav-tautan a:hover {
+  color: var(--pure-white);
+}
+
+.nav-tautan a.aktif {
+  border-bottom-color: var(--gold);
+  color: var(--pure-white);
+  font-weight: 600;
+}
+
+.nav-login {
+  padding: 8px 24px;
+  border-radius: 8px;
+  background-color: var(--gold);
+  color: var(--navy-dark);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav-login:hover {
+  background-color: #f0b952;
+}
+
+/* Menu akun */
+.nav-akun {
+  position: relative;
+}
+
+.nav-akun-tombol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pure-white);
+  font-weight: 600;
+}
+
+.nav-akun-tombol:hover,
+.nav-akun-tombol[aria-expanded="true"] {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.nav-inisial {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--teal-pasundan);
+}
+
+.nav-nama {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-akun-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--border-slate);
+  border-radius: 12px;
+  background-color: var(--pure-white);
+  box-shadow: 0 8px 24px rgba(17, 37, 71, 0.18);
+}
+
+.nav-akun-info {
+  margin-bottom: 8px;
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid var(--border-slate);
+}
+
+.nav-akun-info strong,
+.nav-akun-info span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.nav-akun-info span {
+  color: var(--cool-grey);
+  font-size: 0.875rem;
+}
+
+.nav-akun-panel a,
+.nav-akun-panel button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--charcoal-slate);
+  text-align: left;
+  text-decoration: none;
+}
+
+.nav-akun-panel a:hover,
+.nav-akun-panel button:hover {
+  background-color: var(--soft-grey);
+}
+
+.nav-akun-panel button {
+  color: var(--danger-color);
+}
+
+.nav-buka {
+  display: none;
+  margin-left: auto;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pure-white);
+  font-weight: 600;
+}
+
+/* HP dan tablet */
+@media (max-width: 767px) {
+  .nav-isi {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .nav-buka {
+    display: block;
+  }
+
+  .nav-menu {
+    display: none;
+    flex-basis: 100%;
+    padding-top: 12px;
+  }
+
+  .nav-menu.terbuka {
+    display: block;
+  }
+
+  .nav-tautan {
+    flex-direction: column;
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  .nav-tautan a {
+    padding: 12px 10px;
+    border-bottom: 0;
+    border-left: 3px solid transparent;
+  }
+
+  .nav-tautan a.aktif {
+    border-left-color: var(--gold);
+  }
+
+  .nav-login {
+    display: block;
+    text-align: center;
+  }
+
+  .nav-akun-panel {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+  }
+}

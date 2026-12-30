@@ -6,7 +6,7 @@ function KartuEvent(props) {
 
   return (
     <article className="kartu">
-      <img src={event.poster} alt={event.nama} />
+      <img src={event.poster} alt={event.nama} loading="lazy" />
       <div className="kartu-isi">
         <div className="kartu-label">
           <span className="badge label-kategori">{event.kategori}</span>

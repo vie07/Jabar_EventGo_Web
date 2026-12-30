@@ -6,10 +6,17 @@ import { Navigate } from 'react-router-dom';
  * @param {string} allowedRole - Role yang diizinkan ('peserta' or 'penyelenggara')
  */
 function ProtectedRoute({ children, allowedRole }) {
-  const user = JSON.parse(localStorage.getItem('user'));
+  const token = localStorage.getItem('token');
+  let user = null;
 
-  // jika belum login sama sekali, redirect ke /login
-  if (!user) {
+  try {
+    user = JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    user = null;
+  }
+
+  // jika belum login atau token JWT tidak ada, redirect ke /login
+  if (!user || !token) {
     return <Navigate to="/login" replace />;
   }
 

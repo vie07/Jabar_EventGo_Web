@@ -115,10 +115,46 @@
   margin-bottom: 16px;
 }
 
+/* Tanya AI */
+.tanya-contoh {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tanya-info {
+  margin: 12px 0 0;
+  color: var(--cool-grey);
+}
+
+.tanya-error {
+  color: var(--danger-color);
+}
+
+.tanya-jawaban {
+  margin-top: 12px;
+  padding: 16px;
+  background: var(--pure-white);
+  border: 1px solid var(--border-slate);
+  border-radius: 12px;
+}
+
+.tanya-jawaban p {
+  margin: 6px 0 10px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tanya-jawaban small {
+  color: var(--cool-grey);
+}
+
 @media (min-width: 992px) {
   .form-daftar {
     position: sticky;
-    top: 16px;
+    top: 84px; /* di bawah navbar */
   }
 }
 
