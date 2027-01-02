@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./components/Login";
-import Profil from "./components/profil";
+import Profil from "./components/Profil.jsx";
 import Beranda from "./components/Beranda";
 import DetailEvent from "./components/DetailEvent";
 import TiketSaya from "./components/TiketSaya";
