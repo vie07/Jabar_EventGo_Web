@@ -3,14 +3,13 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import Loading from "./Loading";
 import ErrorMessage from "./ErrorMessage";
 import {
-  ambilUser,
   hitungTerisi,
   kategoriList,
   kotaList,
-  milikPenyelenggara,
   muatSemuaEvent,
   POSTER_BAWAAN,
   simpanEvent,
+  unggahPoster,
 } from "../utils/kelolaEvent";
 import "../styles/kelola.css";
 
@@ -76,7 +75,6 @@ function FormEvent() {
   const { id } = useParams();
   const modeEdit = id !== undefined;
   const navigate = useNavigate();
-  const user = ambilUser();
 
   const [form, setForm] = useState(formKosong);
   const [eventLama, setEventLama] = useState(null);
@@ -85,6 +83,8 @@ function FormEvent() {
   const [error, setError] = useState("");
   const [tidakAda, setTidakAda] = useState(false);
   const [galat, setGalat] = useState("");
+  const [filePoster, setFilePoster] = useState(null);
+  const [mengunggah, setMengunggah] = useState(false);
 
   // Mode edit: ambil event lalu isi form
   const muatEvent = () => {
@@ -93,7 +93,7 @@ function FormEvent() {
     muatSemuaEvent()
       .then((semua) => {
         const ketemu = semua.find((e) => String(e.id) === String(id));
-        if (ketemu && milikPenyelenggara(ketemu, user?.email)) {
+        if (ketemu) {
           setEventLama(ketemu);
           setForm({ ...formKosong, ...ketemu, kuota: String(ketemu.kuota) });
         } else {
@@ -101,8 +101,8 @@ function FormEvent() {
         }
         setLoading(false);
       })
-      .catch(() => {
-        setError("Gagal memuat data event");
+      .catch((err) => {
+        setError(err.message || "Gagal memuat data event");
         setLoading(false);
       });
   };
@@ -115,24 +115,23 @@ function FormEvent() {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  // Poster dari file: dibaca jadi data URL (maks 500 KB agar muat di localStorage)
+  // Poster dipilih dari komputer dan diunggah ke backend saat event disimpan.
   function pilihFile(e) {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setErrors({ ...errors, poster: "File harus berupa gambar." });
+      e.target.value = "";
       return;
     }
-    if (file.size > 500 * 1024) {
-      setErrors({ ...errors, poster: "Ukuran file maksimal 500 KB." });
+    if (file.size > 5 * 1024 * 1024) {
+      setErrors({ ...errors, poster: "Ukuran file maksimal 5 MB." });
+      e.target.value = "";
       return;
     }
-    const pembaca = new FileReader();
-    pembaca.onload = () => {
-      setForm({ ...form, poster: pembaca.result });
-      setErrors({ ...errors, poster: undefined });
-    };
-    pembaca.readAsDataURL(file);
+    setFilePoster(file);
+    setForm({ ...form, poster: URL.createObjectURL(file) });
+    setErrors({ ...errors, poster: undefined });
   }
 
   async function kirim(e) {
@@ -146,6 +145,8 @@ function FormEvent() {
     }
 
     try {
+      setMengunggah(true);
+      const posterTersimpan = filePoster ? await unggahPoster(filePoster) : (form.poster || POSTER_BAWAAN);
       await simpanEvent(
         {
           ...form,
@@ -154,14 +155,15 @@ function FormEvent() {
           venue: form.venue.trim(),
           alamat: form.alamat.trim(),
           kuota: Number(form.kuota),
-          poster: form.poster.trim() || POSTER_BAWAAN,
+          poster: posterTersimpan,
         },
-        eventLama,
-        user?.email
+        eventLama
       );
       navigate("/kelola-event");
-    } catch {
-      setGalat("Event gagal disimpan. Coba lagi, atau gunakan poster yang lebih kecil.");
+    } catch (err) {
+      setGalat(err.message || "Event gagal disimpan. Silakan coba lagi.");
+    } finally {
+      setMengunggah(false);
     }
   }
 
@@ -255,14 +257,14 @@ function FormEvent() {
           <input type="text" className={kelas("alamat")} {...prop("alamat")} />
         </Field>
 
-        <Field id="poster" label="Poster (opsional, URL gambar atau pilih file)" error={errors.poster} wajib={false}>
+        <Field id="poster" label="Poster event (opsional, pilih gambar dari komputer)" error={errors.poster} wajib={false}>
           <input
             type="text"
             className={kelas("poster")}
-            placeholder="https://..."
+            placeholder="URL poster (opsional)"
             {...prop("poster")}
-            value={form.poster.startsWith("data:") ? "(file gambar dipilih)" : form.poster}
-            disabled={form.poster.startsWith("data:")}
+            value={filePoster ? filePoster.name : form.poster}
+            disabled={Boolean(filePoster)}
           />
           <input
             type="file"
@@ -271,11 +273,11 @@ function FormEvent() {
             aria-label="Pilih file poster"
             onChange={pilihFile}
           />
-          {form.poster.startsWith("data:") && (
+          {filePoster && (
             <button
               type="button"
               className="btn btn-link btn-sm p-0 mt-1"
-              onClick={() => setForm({ ...form, poster: "" })}
+              onClick={() => { setFilePoster(null); setForm({ ...form, poster: "" }); }}
             >
               Hapus file
             </button>
@@ -286,7 +288,7 @@ function FormEvent() {
         </Field>
 
         <div className="d-flex gap-2">
-          <button type="submit" className="btn btn-primary">Simpan</button>
+          <button type="submit" className="btn btn-primary" disabled={mengunggah}>{mengunggah ? "Mengunggah..." : "Simpan"}</button>
           <Link to="/kelola-event" className="btn btn-outline-secondary">Batal</Link>
         </div>
       </form>

@@ -1,216 +1,132 @@
-import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import Loading from "./Loading";
 import ErrorMessage from "./ErrorMessage";
 import EmptyState from "./EmptyState";
 import { formatTanggal } from "../utils/format";
-import {
-  ambilUser,
-  muatSemuaEvent,
-  muatPesertaEvent,
-  milikPenyelenggara,
-  hitungTerisi,
-  prosesCheckIn,
-} from "../utils/kelolaEvent";
 import "../styles/kelola.css";
 
-// SEMENTARA (dibuat Anggota E agar tombol "Lihat Peserta" punya tujuan).
-// Hanya menampilkan tabel peserta (data bawaan: public/data/pesertaBawaan.json). Form check-in menjadi bagian Anggota F:
-// saat halaman F jadi, ganti rute "/peserta" di routes/ruteKelolaEvent.jsx
-// dengan komponen F, lalu file ini boleh dihapus.
-function PesertaEvent() {
-  const lokasi = useLocation();
-  const user = ambilUser();
+const API = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-  // Event terpilih: dari ?event=ID atau dari state tombol Lihat Peserta
-  const idAwal =
-    new URLSearchParams(lokasi.search).get("event") || lokasi.state?.eventId || "";
+// Fungsi untuk mengakses API backend
+async function api(path, options = {}) {
+  const res = await fetch(API + path, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${localStorage.getItem("token")}`,
+      "Content-Type": "application/json",
+    },
+  });
 
-  const [events, setEvents] = useState([]);
-  const [idPilih, setIdPilih] = useState(String(idAwal));
-  const [loading, setLoading] = useState(true);
+  const data = await res.json();
+
+  if (!res.ok) {
+    const pesan = Array.isArray(data.message)
+      ? data.message.join(" ")
+      : data.message;
+
+    throw new Error(pesan || "Permintaan gagal");
+  }
+
+  return data;
+}
+
+// Mengambil data dari backend
+function useData(path) {
+  const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [versi, setVersi] = useState(0);
 
-  //state untuk checkin aing
-  const [kodeTiket, setKodeTiket] = useState("");
-  const [pesanCheckIn, setPesanCheckIn] = useState("");
-  const [jenisPesan, setJenisPesan] = useState("");
-  const [loadingCheckIn, setLoadingCheckIn] = useState(false);
-
-  //proses data checkin
-  const handleCheckIn = async (e) => {
-    e.preventDefault();
-
-    if (!event) {
-      setPesanCheckIn("Silakan pilih event terlebih dahulu");
-      setJenisPesan("danger");
-      return;
-    }
-
-    setLoadingCheckIn(true);
-    setPesanCheckIn("");
-
-    try {
-      const hasil = await prosesCheckIn(event.id, kodeTiket);
-
-      setPesanCheckIn(hasil.pesan);
-      setJenisPesan(hasil.berhasil ? "success" : "danger");
-
-      if (hasil.berhasil) {
-        const dataPeserta = await muatPesertaEvent(event);
-        setPeserta(dataPeserta);
-        setKodeTiket("");
-      }
-    } catch (error) {
-      setPesanCheckIn("Gagal memproses check-in");
-      setJenisPesan("danger");
-    } finally {
-      setLoadingCheckIn(false);
-    }
-  };
-
-  const muatEvent = () => {
-    setLoading(true);
+  function muatUlang() {
     setError("");
-    muatSemuaEvent()
-      .then((data) => {
-        setEvents(data.filter((e) => milikPenyelenggara(e, user?.email)));
-        setLoading(false);
+    setData(null);
+    setVersi((v) => v + 1);
+  }
+
+  useEffect(() => {
+    let aktif = true;
+
+    api(path)
+      .then((hasil) => {
+        if (aktif) setData(hasil);
       })
-      .catch(() => {
-        setError("Gagal memuat data event");
-        setLoading(false);
+      .catch((err) => {
+        if (aktif) setError(err.message);
       });
-  };
 
-  useEffect(() => {
-    muatEvent();
-  }, []);
+    return () => {
+      aktif = false;
+    };
+  }, [path, versi]);
 
-  const event = events.find((e) => String(e.id) === idPilih);
-  const [peserta, setPeserta] = useState([]);
-  const [errorPeserta, setErrorPeserta] = useState("");
+  return { data, error, muatUlang };
+}
 
-  useEffect(() => {
-    setErrorPeserta("");
-    if (!event) {
-      setPeserta([]);
-      return;
-    }
-    muatPesertaEvent(event)
-      .then(setPeserta)
-      .catch(() => setErrorPeserta("Gagal memuat data peserta"));
-  }, [event]);
+// Halaman utama peserta
+export default function PesertaEvent() {
+  const [params, setParams] = useSearchParams();
+  const id = params.get("event") || "";
+
+  const {
+  data: dashboard,
+  error,
+  muatUlang,
+} = useData("/events/mine/dashboard");
+
+const events = dashboard?.events ?? [];
+
+const event = events.find((e) => String(e.id) === id);
 
   return (
     <div className="container py-4 kelola-event">
-      <Link to="/kelola-event" className="link-kembali-kelola">← Kembali</Link>
-      <h1 className="judul-kelola mb-3">Peserta Event</h1>
+      <Link to="/kelola-event" className="link-kembali-kelola">
+        ← Kembali
+      </Link>
 
-      {loading && <Loading pesan="Memuat event..." />}
-      {error && <ErrorMessage pesan={error} onCobaLagi={muatEvent} />}
+      <h1 className="judul-kelola mb-3">
+        Peserta & Check-in
+      </h1>
 
-      {!loading && !error && (
+      {error && (
+        <ErrorMessage pesan={error} onCobaLagi={muatUlang} />
+      )}
+
+      {!dashboard && !error && (
+        <Loading pesan="Memuat event..." />
+      )}
+
+      {dashboard && (
         <>
-          <label htmlFor="pilih-event" className="form-label fw-bold">Pilih event</label>
+          <label
+            htmlFor="pilih-event"
+            className="form-label fw-bold"
+          >
+            Pilih event
+          </label>
+
           <select
             id="pilih-event"
             className="form-select mb-3"
-            value={idPilih}
-            onChange={(e) => setIdPilih(e.target.value)}
+            value={id}
+            onChange={(e) =>
+              setParams(
+                e.target.value ? { event: e.target.value } : {}
+              )
+            }
           >
             <option value="">-- Pilih event --</option>
+
             {events.map((e) => (
-              <option key={e.id} value={e.id}>{e.nama}</option>
+              <option key={e.id} value={e.id}>
+                {e.nama}
+              </option>
             ))}
           </select>
 
+          {id && !event && <p>Event tidak ditemukan.</p>}
+
           {event && (
-            <>
-              <p className="teks-redup">
-                {formatTanggal(event.tanggal)} · {event.venue}, {event.kota}
-              </p>
-
-              <p className="fw-bold">
-                {hitungTerisi(event)}/{event.kuota} kuota terisi
-              </p>
-
-              <div className="card p-3 mb-4">
-                <h5 className="fw-bold">Check-in Peserta</h5>
-                <p className="text-muted">
-                  Masukkan kode tiket peserta untuk melakukan check-in.
-                </p>
-
-                <form onSubmit={handleCheckIn}>
-                  <div className="input-group">
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="Contoh: EVG-001-96RAFH"
-                      value={kodeTiket}
-                      onChange={(e) => setKodeTiket(e.target.value)}
-                      required
-                    />
-
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={loadingCheckIn}
-                    >
-                      {loadingCheckIn ? "Memproses..." : "Check-in"}
-                    </button>
-                  </div>
-                </form>
-
-                {pesanCheckIn && (
-                  <div className={`alert alert-${jenisPesan} mt-3 mb-0`}>
-                    {pesanCheckIn}
-                  </div>
-                )}
-              </div>
-
-              {errorPeserta && <p className="pesan-error">{errorPeserta}</p>}
-
-              {!errorPeserta && peserta.length === 0 ? (
-                <EmptyState pesan="Belum ada peserta yang mendaftar" />
-              ) : (
-                <div className="table-responsive">
-                  <table className="table table-striped align-middle">
-                    <thead>
-                      <tr>
-                        <th>No</th>
-                        <th>Nama</th>
-                        <th>Email</th>
-                        <th>No. HP</th>
-                        <th>Kode tiket</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {peserta.map((t, i) => (
-                        <tr key={t.kode}>
-                          <td>{i + 1}</td>
-                          <td>{t.nama}</td>
-                          <td>{t.email}</td>
-                          <td>{t.noHp}</td>
-                          <td>{t.kode}</td>
-                          <td>
-                            <span
-                              className={`badge ${t.statusCheckIn
-                                  ? "text-bg-success"
-                                  : "text-bg-warning"
-                                }`}
-                            >
-                              {t.statusCheckIn ? "Sudah Check-in" : "Belum Check-in"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
+            <DaftarPeserta key={event.id} event={event} />
           )}
         </>
       )}
@@ -218,4 +134,160 @@ function PesertaEvent() {
   );
 }
 
-export default PesertaEvent;
+// Komponen daftar peserta dan check-in
+function DaftarPeserta({ event }) {
+  const path = `/peserta/${event.id}`;
+
+  const {
+    data: peserta,
+    error,
+    muatUlang,
+  } = useData(path);
+
+  const [kode, setKode] = useState("");
+  const [pesan, setPesan] = useState(null);
+  const [proses, setProses] = useState(false);
+
+  // Proses check-in peserta
+  async function handleCheckIn(e) {
+    e.preventDefault();
+
+    if (proses || !kode.trim()) return;
+
+    setProses(true);
+    setPesan(null);
+
+    try {
+      const hasil = await api(path + "/check-in", {
+        method: "POST",
+        body: JSON.stringify({
+          kode: kode.trim().toUpperCase(),
+        }),
+      });
+
+      setPesan({
+        jenis: "success",
+        teks: hasil.message,
+      });
+
+      setKode("");
+      muatUlang();
+    } catch (err) {
+      setPesan({
+        jenis: "danger",
+        teks: err.message,
+      });
+    } finally {
+      setProses(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="teks-redup">
+        {formatTanggal(event.tanggal)} · {event.venue}, {event.kota}
+      </p>
+
+      <p className="fw-bold">
+        {event.terdaftar}/{event.kuota} kuota terisi
+      </p>
+
+      {pesan && (
+        <div
+          role="alert"
+          className={`alert alert-${pesan.jenis}`}
+        >
+          {pesan.teks}
+        </div>
+      )}
+
+      {error && (
+        <ErrorMessage pesan={error} onCobaLagi={muatUlang} />
+      )}
+
+      {!peserta && !error && (
+        <Loading pesan="Memuat peserta..." />
+      )}
+
+      {peserta && (
+        <>
+          <form
+            onSubmit={handleCheckIn}
+            className="card p-3 mb-4"
+          >
+            <label
+              htmlFor="kode"
+              className="form-label fw-bold"
+            >
+              Kode tiket peserta
+            </label>
+
+            <div className="input-group">
+              <input
+                id="kode"
+                className="form-control"
+                placeholder="Contoh EVG-001-96RAFH"
+                value={kode}
+                onChange={(e) => setKode(e.target.value)}
+                disabled={proses}
+                required
+              />
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={proses || !kode.trim()}
+              >
+                {proses ? "Memproses..." : "Check-in"}
+              </button>
+            </div>
+          </form>
+
+          {peserta.length === 0 ? (
+            <EmptyState pesan="Belum ada peserta yang mendaftar" />
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-striped align-middle">
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Nama</th>
+                    <th>Email</th>
+                    <th>No. HP</th>
+                    <th>Kode tiket</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {peserta.map((t, i) => (
+                    <tr key={t.kode}>
+                      <td>{i + 1}</td>
+                      <td>{t.nama}</td>
+                      <td>{t.email}</td>
+                      <td>{t.noHp}</td>
+                      <td>{t.kode}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            t.statusCheckIn
+                              ? "text-bg-success"
+                              : "text-bg-warning"
+                          }`}
+                        >
+                          {t.statusCheckIn
+                            ? "Sudah check-in"
+                            : "Belum check-in"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
