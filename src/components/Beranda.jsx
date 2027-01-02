@@ -28,6 +28,7 @@ function Beranda() {
   const [kalimat, setKalimat] = useState("");
   const [mencari, setMencari] = useState(false);
   const [pesanAi, setPesanAi] = useState("");
+  const [diluarJabar, setDiluarJabar] = useState(false);
 
   const muatEvent = () => {
     setLoading(true);
@@ -51,6 +52,10 @@ function Beranda() {
     muatEvent();
   }, []);
 
+  useEffect(() => {
+    setDiluarJabar(false);
+  }, [cari, kategori, kota, tanggal]);
+
   const cariDenganAi = async (e) => {
     e.preventDefault();
     if (kalimat.trim() === "") {
@@ -64,6 +69,7 @@ function Beranda() {
     }
     setMencari(true);
     setPesanAi("");
+    setDiluarJabar(false);
     try {
       const res = await fetch(`${API_URL}/ai/cari-event`, {
         method: "POST",
@@ -81,6 +87,7 @@ function Beranda() {
       if (!res.ok) throw new Error("Gagal");
       const data = await res.json();
       if (data.luarJabar) {
+        setDiluarJabar(true);
         setPesanAi("Jabar EventGo hanya menyediakan event di Jawa Barat");
         setMencari(false);
         return;
@@ -106,7 +113,9 @@ function Beranda() {
     const cocokKategori = kategori === "" || event.kategori === kategori;
     const cocokKota = kota === "" || event.kota === kota;
     const cocokTanggal = tanggal === "" || event.tanggal === tanggal;
-    return cocokNama && cocokKategori && cocokKota && cocokTanggal;
+    return (
+      !diluarJabar && cocokNama && cocokKategori && cocokKota && cocokTanggal
+    );
   });
 
   return (
