@@ -1,23 +1,9 @@
-// Data event untuk Kelola Event (Anggota E).
-//
-// Event bawaan dibaca dari public/data/events.json (fetch), event buatan
-// penyelenggara disimpan di localStorage:
-//   "events"        -> event baru / event bawaan yang sudah diedit (id sama)
-//   "eventsDihapus" -> id event yang dihapus
-// Bentuk event sama dengan events.json:
-// { id, nama, kategori, tanggal, kota, poster, kuota, terdaftar,
-//   deskripsi, jamMulai, jamSelesai, venue, alamat, penyelenggara }
-// "penyelenggara" = email pembuat. Event di JSON tidak punya field ini,
-// jadi dianggap milik akun penyelenggara bawaan (OWNER_BAWAAN).
-
+// Utilitas Kelola Event (Anggota E) — terhubung ke backend NestJS.
+// Fungsi peserta/check-in di bawah tetap dipertahankan untuk anggota lain.
 import { ambilSemuaTiket, KUNCI_TIKET } from "./tiket";
 
-const KUNCI_EVENT = "events";
-const KUNCI_DIHAPUS = "eventsDihapus";
-export const OWNER_BAWAAN = "penyelenggara@jabar.go.id";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "");
 export const POSTER_BAWAAN = "/images/desain.jpg";
-
-// Disamakan dengan dropdown filter di Beranda.jsx
 export const kategoriList = ["Seminar", "Musik", "Olahraga", "Budaya"];
 export const kotaList = [
   "Kota Bandung",
@@ -25,18 +11,7 @@ export const kotaList = [
   "Kota Bekasi",
   "Kabupaten Pangandaran",
 ];
-
-// Halaman Peserta & Check-in (Anggota F). Ubah di sini jika path-nya berbeda.
 export const JALUR_PESERTA = "/peserta";
-
-function baca(kunci) {
-  try {
-    const data = JSON.parse(localStorage.getItem(kunci) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
 
 export function ambilUser() {
   try {
@@ -46,67 +21,96 @@ export function ambilUser() {
   }
 }
 
-async function ambilEventBawaan() {
-  const res = await fetch("/data/events.json");
-  if (!res.ok) throw new Error("Gagal memuat data event");
-  return res.json();
+async function requestAPI(endpoint, options = {}) {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = Array.isArray(data?.message)
+      ? data.message.join(", ")
+      : data?.message;
+    throw new Error(message || `Permintaan gagal (${response.status})`);
+  }
+  return data;
 }
 
-// Semua event (bawaan + lokal) tanpa yang dihapus
+// Backend sudah memfilter event berdasarkan ownerId pengguna yang login.
+export async function muatDashboardEvent() {
+  return requestAPI("/events/mine/dashboard");
+}
+
 export async function muatSemuaEvent() {
-  const bawaan = await ambilEventBawaan();
-  const lokal = baca(KUNCI_EVENT);
-  const dihapus = baca(KUNCI_DIHAPUS);
-  const idLokal = lokal.map((e) => e.id);
-
-  return [...bawaan.filter((e) => !idLokal.includes(e.id)), ...lokal].filter(
-    (e) => !dihapus.includes(e.id)
-  );
+  const dashboard = await muatDashboardEvent();
+  return dashboard.events || [];
 }
 
-export function milikPenyelenggara(event, email) {
-  const pemilik = event.penyelenggara || OWNER_BAWAAN;
-  return pemilik.toLowerCase() === String(email || "").toLowerCase();
+// Tetap diekspor untuk kompatibilitas komponen lain; tidak perlu filter email.
+export function milikPenyelenggara(event) {
+  return Boolean(event?.id);
 }
 
-// Kuota terisi = peserta bawaan (terdaftar) + tiket baru di localStorage
-export function hitungTerisi(event, semuaTiket = ambilSemuaTiket()) {
-  return (event.terdaftar || 0) + semuaTiket.filter((t) => t.eventId === event.id).length;
+export function hitungTerisi(event) {
+  return Number(event?.terdaftar || 0);
 }
 
-// Tambah (eventLama = null) atau ubah event. Mengembalikan event yang tersimpan.
-export async function simpanEvent(data, eventLama, email) {
-  const lokal = baca(KUNCI_EVENT);
+export async function unggahPoster(file) {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`${API_URL}/events/upload-poster`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = Array.isArray(data?.message) ? data.message.join(", ") : data?.message;
+    throw new Error(message || `Upload poster gagal (${response.status})`);
+  }
+  return `${API_URL}${data.poster}`;
+}
 
-  if (eventLama) {
-    const baru = { ...eventLama, ...data };
-    localStorage.setItem(
-      KUNCI_EVENT,
-      JSON.stringify([...lokal.filter((e) => e.id !== eventLama.id), baru])
-    );
-    return baru;
+export async function simpanEvent(data, eventLama = null) {
+  const payload = {
+    nama: String(data.nama || "").trim(),
+    deskripsi: String(data.deskripsi || "").trim(),
+    kategori: data.kategori,
+    tanggal: data.tanggal,
+    jamMulai: data.jamMulai,
+    jamSelesai: data.jamSelesai,
+    kota: data.kota,
+    venue: String(data.venue || "").trim(),
+    alamat: String(data.alamat || "").trim(),
+    kuota: Number(data.kuota),
+    poster: data.poster || "",
+  };
+
+  if (eventLama?.id !== undefined && eventLama?.id !== null) {
+    return requestAPI(`/events/${eventLama.id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
   }
 
-  const bawaan = await ambilEventBawaan();
-  const semuaId = [0, ...bawaan.map((e) => e.id), ...lokal.map((e) => e.id), ...baca(KUNCI_DIHAPUS)];
-  const baru = {
-    ...data,
-    id: Math.max(...semuaId) + 1, // id lama tidak dipakai ulang
-    terdaftar: 0,
-    penyelenggara: email,
-  };
-  localStorage.setItem(KUNCI_EVENT, JSON.stringify([...lokal, baru]));
-  return baru;
+  return requestAPI("/events", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
-// Hapus event beserta tiket pesertanya
-export function hapusEvent(id) {
-  localStorage.setItem(KUNCI_EVENT, JSON.stringify(baca(KUNCI_EVENT).filter((e) => e.id !== id)));
-  localStorage.setItem(KUNCI_DIHAPUS, JSON.stringify([...baca(KUNCI_DIHAPUS), id]));
-  localStorage.setItem(
-    KUNCI_TIKET,
-    JSON.stringify(ambilSemuaTiket().filter((t) => t.eventId !== id))
-  );
+export async function hapusEvent(id) {
+  return requestAPI(`/events/${id}`, { method: "DELETE" });
 }
 
 // Daftar peserta satu event = peserta bawaan (public/data/pesertaBawaan.json,

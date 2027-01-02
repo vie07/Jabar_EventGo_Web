@@ -4,12 +4,10 @@ import KartuKelolaEvent from "./KartuKelolaEvent";
 import Loading from "./Loading";
 import ErrorMessage from "./ErrorMessage";
 import EmptyState from "./EmptyState";
-import { ambilSemuaTiket, KUNCI_TIKET } from "../utils/tiket";
 import { formatTanggal } from "../utils/format";
 import {
   ambilUser,
   muatSemuaEvent,
-  milikPenyelenggara,
   hitungTerisi,
   hapusEvent,
   JALUR_PESERTA,
@@ -19,8 +17,6 @@ import "../styles/kelola.css";
 // Halaman Kelola Event: ringkasan + daftar event milik penyelenggara.
 function KelolaEvent() {
   const navigate = useNavigate();
-  const user = ambilUser();
-
   const [daftarEvent, setDaftarEvent] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,11 +26,12 @@ function KelolaEvent() {
     setError("");
     muatSemuaEvent()
       .then((data) => {
-        setDaftarEvent(data.filter((e) => milikPenyelenggara(e, user?.email)));
+        // Endpoint dashboard sudah mengembalikan event milik pengguna login.
+        setDaftarEvent(data);
         setLoading(false);
       })
-      .catch(() => {
-        setError("Gagal memuat data event");
+      .catch((err) => {
+        setError(err.message || "Gagal memuat data event");
         setLoading(false);
       });
   };
@@ -43,13 +40,18 @@ function KelolaEvent() {
     muatEvent();
   }, []);
 
-  function hapus(event) {
+  async function hapus(event) {
     const terisi = hitungTerisi(event);
-    const peringatan =
-      terisi > 0 ? `\n${terisi} peserta sudah terdaftar, tiket mereka ikut dihapus.` : "";
-    if (window.confirm(`Hapus event "${event.nama}"?${peringatan}`)) {
-      hapusEvent(event.id);
-      setDaftarEvent(daftarEvent.filter((ev) => ev.id !== event.id));
+    const peringatan = terisi > 0
+      ? `\nEvent ini sudah memiliki ${terisi} pendaftar dan backend akan menolak penghapusan.`
+      : "";
+    if (!window.confirm(`Hapus event "${event.nama}"?${peringatan}`)) return;
+
+    try {
+      await hapusEvent(event.id);
+      setDaftarEvent((sebelumnya) => sebelumnya.filter((ev) => ev.id !== event.id));
+    } catch (err) {
+      window.alert(err.message || "Event gagal dihapus.");
     }
   }
 
@@ -58,8 +60,7 @@ function KelolaEvent() {
   }
 
   // Ringkasan
-  const semuaTiket = ambilSemuaTiket();
-  const totalPendaftar = daftarEvent.reduce((total, ev) => total + hitungTerisi(ev, semuaTiket), 0);
+  const totalPendaftar = daftarEvent.reduce((total, ev) => total + hitungTerisi(ev), 0);
   const hariIni = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
   const terdekat = daftarEvent
     .filter((ev) => ev.tanggal >= hariIni)
@@ -114,7 +115,7 @@ function KelolaEvent() {
                 <div className="col-12 col-md-6 col-lg-4" key={ev.id}>
                   <KartuKelolaEvent
                     event={ev}
-                    terisi={hitungTerisi(ev, semuaTiket)}
+                    terisi={hitungTerisi(ev)}
                     onEdit={() => navigate(`/kelola-event/edit/${ev.id}`)}
                     onHapus={hapus}
                     onLihatPeserta={lihatPeserta}
